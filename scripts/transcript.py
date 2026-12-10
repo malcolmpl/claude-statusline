@@ -44,6 +44,7 @@ class ClassifiedTurn:
     effort: Optional[str] = None
     input_tokens: int = 0
     model: Optional[str] = None
+    rebuilt: bool = False  # API diagnostics: the cached prefix changed (ADR-0009)
 
     @property
     def ctx_tokens(self):
@@ -90,9 +91,19 @@ def _first_tool_name(content):
     return None
 
 
-def _classify(cc, prev_cache_read, window_prompt_pos):
+MISS_MIN_TOKENS = 2000
+
+
+def _is_rebuild(msg):
+    """True if the API says the request's prefix changed, so the cache was re-written."""
+    reason = (msg.get("diagnostics") or {}).get("cache_miss_reason") or {}
+    return (str(reason.get("type")).endswith("_changed")
+            and (reason.get("cache_missed_input_tokens") or 0) >= MISS_MIN_TOKENS)
+
+
+def _classify(cc, prev_cache_read, window_prompt_pos, rebuilt=False):
     # ADR-0004: TTL fires independently inside the first turn.
-    if prev_cache_read > TTL_MIN_PREV and cc / prev_cache_read > TTL_RATIO:
+    if not rebuilt and prev_cache_read > TTL_MIN_PREV and cc / prev_cache_read > TTL_RATIO:
         return Kind.TTL_REFRESH
     return _size_kind(cc, window_prompt_pos)
 
@@ -118,22 +129,23 @@ def turns(path) -> Iterator[ClassifiedTurn]:
         return
     window_prompt_pos = 0
     prev_cr = 0
-    pending = None  # (cc, cr, content, msg_id, pos, ts, request_ts, effort, input, model)
+    pending = None  # (cc, cr, content, msg_id, pos, ts, request_ts, effort, input, model, rebuilt)
     last_ts = None  # timestamp of the last record read
 
     def build(rec):
-        cc, cr, content, _mid, pos, ts, req_ts, effort, inp, model = rec
+        cc, cr, content, _mid, pos, ts, req_ts, effort, inp, model, rebuilt = rec
         return ClassifiedTurn(
             cc=cc,
             cache_read=cr,
             window_prompt_pos=pos,
             tool_name=_first_tool_name(content),
             timestamp=ts,
-            kind=_classify(cc, prev_cr, pos),
+            kind=_classify(cc, prev_cr, pos, rebuilt),
             request_timestamp=req_ts,
             effort=effort,
             input_tokens=inp,
             model=model,
+            rebuilt=rebuilt,
         )
 
     try:
@@ -160,9 +172,10 @@ def turns(path) -> Iterator[ClassifiedTurn]:
                     effort = str(effort) if effort not in (None, "") else None
                     same = pending is not None and mid is not None and pending[3] == mid
                     req_ts = pending[6] if same else ts_before
+                    rebuilt = _is_rebuild(msg) or (same and pending[-1])
                     rec = (cc, cr, msg.get("content"), mid, window_prompt_pos,
                            obj.get("timestamp"), req_ts, effort,
-                           usage.get("input_tokens", 0) or 0, msg.get("model"))
+                           usage.get("input_tokens", 0) or 0, msg.get("model"), rebuilt)
                     if not same and pending is not None:
                         yield build(pending)
                         prev_cr = pending[1]
@@ -201,9 +214,8 @@ def last_cc_turn(path) -> Optional[ClassifiedTurn]:
     return latest(path).cc_turn
 
 
-# ADR-0009: main-session cache-miss label from Claude Code's stdin `prompt_cache`.
+# ADR-0009: cache-miss label from stdin `prompt_cache` (main session) and API diagnostics.
 MISS_SLACK_S = 2
-_REBUILD_CAUSES = ("tools_changed", "system_prompt_changed")
 
 
 def _epoch(ts):
@@ -231,8 +243,21 @@ def _turn_matches(turn, miss_at):
 
 
 def miss_label(prompt_cache, turn) -> Optional[str]:
-    """'TTL!' / 'rebuild!' / 'srv?' when the shown Turn is the reported miss, else None."""
-    if not isinstance(prompt_cache, dict) or turn is None:
+    """'TTL!' / 'rebuild!' / 'srv?' when the shown Turn is the reported miss, else None.
+
+    A prefix change the API reported on the Turn itself beats Claude Code's
+    guess, except an expiry. `prompt_cache` is None for subagents.
+    """
+    if turn is None:
+        return None
+    label = _stdin_miss_label(prompt_cache, turn)
+    if turn.rebuilt and label != "TTL!":
+        return "rebuild!"
+    return label
+
+
+def _stdin_miss_label(prompt_cache, turn):
+    if not isinstance(prompt_cache, dict):
         return None
     miss_at = prompt_cache.get("last_miss_at")
     cause = prompt_cache.get("last_miss_cause")
@@ -243,7 +268,7 @@ def miss_label(prompt_cache, turn) -> Optional[str]:
         return None
     if any(c.startswith("ttl_expired") for c in causes):
         return "TTL!"
-    if any(c in _REBUILD_CAUSES for c in causes):
+    if any(c.endswith("_changed") for c in causes):
         return "rebuild!"
     if "likely_server_side" in causes:
         return "srv?"

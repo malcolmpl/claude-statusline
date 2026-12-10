@@ -171,7 +171,7 @@ def subagent_segments(agent, data=None, env=None):
     Effort: transcript record, else meta.json; never stdin (session-level).
     ctx window: the subagent's own model, main's stdin window when the model
     is the same (viewed_agent.subagent_window).
-    cc: ADR-0002 ratio heuristic as classified (prompt_cache excludes subagents).
+    cc: API diagnostics, else the ADR-0002 ratio heuristic (prompt_cache excludes subagents).
     """
     data = data or {}
     env = os.environ if env is None else env
@@ -190,7 +190,7 @@ def subagent_segments(agent, data=None, env=None):
             (data.get("model") or {}).get("id"),
             (data.get("context_window") or {}).get("context_window_size"),
             env)),
-        cc=render_cc_segment(cc.cc, cc.kind) if cc else None,
+        cc=render_cc_segment(cc.cc, cc.kind, miss_label(None, cc)) if cc else None,
     )
 
 

@@ -111,7 +111,7 @@ Context usage bar:
 | Condition           | Render                       |
 |---------------------|------------------------------|
 | Cache miss: TTL     | `cc:Nk (TTL!)` red bold      |
-| Cache miss: tools / system prompt changed | `cc:Nk (rebuild!)` red bold |
+| Cache miss: history / tools / system prompt changed (context re-written, not grown) | `cc:Nk (rebuild!)` red bold |
 | Cache miss: server side | `cc:Nk (srv?)` red bold  |
 | First turn          | gray (init noise)            |
 | < 2k                | gray                         |

@@ -1,4 +1,4 @@
-import sys, os, unittest
+import sys, os, json, tempfile, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import transcript
 from transcript import Kind, ClassifiedTurn
@@ -68,10 +68,53 @@ class TestMissLabel(unittest.TestCase):
         self.assertIsNone(transcript.miss_label(pc(M2_MID, ["something_new"]), self.turn))
         self.assertIsNone(transcript.miss_label(pc(M2_MID, None), self.turn))
 
+    def test_any_changed_cause_is_rebuild(self):
+        self.assertEqual(transcript.miss_label(pc(M2_MID, ["model_changed"]), self.turn), "rebuild!")
+
     def test_absent_or_no_miss(self):
         self.assertIsNone(transcript.miss_label(None, self.turn))
         self.assertIsNone(transcript.miss_label({"last_miss_at": None}, self.turn))
         self.assertIsNone(transcript.miss_label(pc(M2_MID, ["tools_changed"]), None))
+
+
+def diag_turns(reason, missed=93020, null_last=False):
+    """Two Turns: a 133k context, then a full re-write of it with API diagnostics."""
+    def rec(mid, cc, cr, diagnostics):
+        return {"type": "assistant", "timestamp": "2026-12-10T20:16:35.000Z", "message": {
+            "id": mid, "model": "m", "diagnostics": diagnostics, "usage": {
+                "input_tokens": 2, "cache_creation_input_tokens": cc, "cache_read_input_tokens": cr}}}
+    d = {"cache_miss_reason": {"type": reason, "cache_missed_input_tokens": missed}}
+    recs = [rec("m1", 1899, 131626, None), rec("m2", 114389, 14000, d)]
+    if null_last:
+        recs.append(rec("m2", 114389, 14000, None))
+    fd, path = tempfile.mkstemp(suffix=".jsonl")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in recs))
+        return list(transcript.turns(path))
+    finally:
+        os.remove(path)
+
+
+class TestDiagnostics(unittest.TestCase):
+    def test_messages_changed_is_rebuild_without_stdin_cause(self):
+        t = diag_turns("messages_changed")[-1]
+        self.assertEqual(transcript.miss_label(None, t), "rebuild!")
+
+    def test_wins_over_stdin_server_side(self):
+        t = diag_turns("messages_changed")[-1]
+        at = transcript._epoch(t.timestamp)
+        self.assertEqual(transcript.miss_label(pc(at, ["likely_server_side"]), t), "rebuild!")
+
+    def test_not_classified_as_ttl(self):
+        self.assertNotEqual(diag_turns("messages_changed")[-1].kind, Kind.TTL_REFRESH)
+
+    def test_kept_when_a_later_record_lacks_it(self):
+        self.assertTrue(diag_turns("messages_changed", null_last=True)[-1].rebuilt)
+
+    def test_inconclusive_reason_or_small_miss_ignored(self):
+        self.assertFalse(diag_turns("previous_message_not_found")[-1].rebuilt)
+        self.assertFalse(diag_turns("messages_changed", missed=100)[-1].rebuilt)
 
 
 def mk(kind, pos=2, cc=3000):

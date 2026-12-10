@@ -20,10 +20,15 @@ def summarize(analysis):
         "ttl_total": 0,
         "normal_total": 0,
         "ttl_count": 0,
+        "rebuild_total": 0,
+        "rebuild_count": 0,
         "top_spikes": [],
     }
     for t in analysis["turns"]:
-        if t.kind == Kind.FIRST_TURN:
+        if t.rebuilt:
+            out["rebuild_total"] += t.cc
+            out["rebuild_count"] += 1
+        elif t.kind == Kind.FIRST_TURN:
             out["init_total"] += t.cc
         elif t.kind == Kind.TTL_REFRESH:
             out["ttl_total"] += t.cc
@@ -39,6 +44,8 @@ def summarize(analysis):
 
 
 def _note_for(turn):
+    if turn.rebuilt:
+        return f"{RED}rebuild!{RESET}"
     if turn.kind == Kind.FIRST_TURN:
         return "init"
     if turn.kind == Kind.TTL_REFRESH:
@@ -65,6 +72,7 @@ def render(analysis, summary):
     lines.append(f"  init:        {summary['init_total']:>10,}  ({summary['init_total']*100/total:5.1f}%)")
     lines.append(f"  data loads:  {summary['data_loads_total']:>10,}  ({summary['data_loads_total']*100/total:5.1f}%)")
     lines.append(f"  TTL refresh: {summary['ttl_total']:>10,}  ({summary['ttl_total']*100/total:5.1f}%)  {summary['ttl_count']} events")
+    lines.append(f"  rebuild:     {summary['rebuild_total']:>10,}  ({summary['rebuild_total']*100/total:5.1f}%)  {summary['rebuild_count']} events")
     lines.append(f"  normal:      {summary['normal_total']:>10,}  ({summary['normal_total']*100/total:5.1f}%)")
     lines.append("")
     lines.append("Top spikes:")

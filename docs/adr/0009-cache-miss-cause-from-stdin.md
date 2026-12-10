@@ -8,6 +8,10 @@ For the main session, the cc label is therefore taken from that cause: `TTL!` fo
 
 `last_miss_cause` persists until the next miss. So the label applies only to the Turn whose timestamp matches `prompt_cache.last_miss_at`. Claude Code also uses a lower miss threshold (more than 5% and at least 2,000 tokens) than the ADR-0002 ratio (80%), so the two will disagree on borderline Turns.
 
+## Update: API diagnostics
+
+The API also reports a miss on the Turn itself: transcript `message.diagnostics.cache_miss_reason` (`messages_changed`, `tools_changed`, `system_changed`, `model_changed`). stdin has no cause for `messages_changed` (Claude Code rewrote earlier history), so a 114K re-write of an unchanged context looked like 114K of new data. Any `*_changed` reason with at least 2,000 missed tokens is now `rebuild!`, for subagents and `/cache-stats` too; it beats the stdin cause except an expiry, and the ADR-0002 ratio. Inconclusive reasons (`previous_message_not_found`, `unavailable`) are ignored.
+
 ## Considered Options
 
 - **Keep the ratio only** — rejected: it reports invalidations as `TTL!`.
