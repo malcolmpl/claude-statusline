@@ -1,4 +1,4 @@
-import sys, os, unittest
+import sys, os, json, tempfile, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import transcript
 from transcript import Kind
@@ -144,6 +144,22 @@ class TestDuplicateRecords(unittest.TestCase):
         # the 0.8 ratio (21733/22639 = 0.96). Dedup must prevent that.
         ts = list(transcript.turns(os.path.join(FIX, "transcript_dup_records.jsonl")))
         self.assertNotEqual(ts[0].kind, Kind.TTL_REFRESH)
+
+
+class TestSyntheticRecords(unittest.TestCase):
+    def test_synthetic_records_are_not_turns(self):
+        def rec(mid, model, cr):
+            return {"type": "assistant", "message": {"id": mid, "model": model, "usage": {
+                "input_tokens": 0, "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": cr}}}
+        fd, path = tempfile.mkstemp(suffix=".jsonl")
+        self.addCleanup(os.remove, path)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            for r in (rec("m1", "claude-opus-5-5", 90000), rec("s1", "<synthetic>", 0)):
+                f.write(json.dumps(r) + "\n")
+        last = transcript.latest(path).last_turn
+        self.assertEqual((last.model, last.ctx_tokens), ("claude-opus-5-5", 90000))
+        self.assertEqual(len(list(transcript.turns(path))), 1)
 
 
 if __name__ == "__main__":

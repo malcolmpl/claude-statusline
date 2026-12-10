@@ -145,14 +145,24 @@ def main_cc_segment(turn, prompt_cache):
 ViewSegments = namedtuple("ViewSegments", "model ctx cc")
 
 
-def ctx_gauge(used, window_size, used_pct=None):
-    """Context Gauge; count only when the window is unknown."""
+# Below this gap (points) the auto-compact window is about the full window: no hint.
+COMPACT_HINT_MIN_GAP = 2.0
+
+
+def ctx_gauge(used, window_size, compact_pct=None):
+    """Context Gauge of the full window; count only when the window is unknown.
+
+    `compact_pct`: stdin `used_percentage`, which since Claude Code 2.1.336
+    counts against the auto-compact window (ADR-0011). Shown as a hint, only
+    when it is ahead of the full-window percentage.
+    """
     if not window_size:
         return render_count(fmt_tokens(used), label="ctx")
-    if used_pct is None:
-        used_pct = used / window_size * 100.0
-    used_pct = min(100.0, max(0.0, float(used_pct)))
-    return render_gauge(used_pct, label="ctx", tail=ctx_tail(used, window_size))
+    pct = min(100.0, max(0.0, used / window_size * 100.0))
+    hint = None
+    if compact_pct is not None and float(compact_pct) - pct >= COMPACT_HINT_MIN_GAP:
+        hint = f"(compact {float(compact_pct):.0f}%)"
+    return render_gauge(pct, label="ctx", tail=ctx_tail(used, window_size), suffix=hint)
 
 
 def subagent_segments(agent, data=None, env=None):

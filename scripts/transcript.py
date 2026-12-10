@@ -14,6 +14,10 @@ from enum import Enum
 from typing import Iterator, Optional
 
 
+# Model of records Claude Code writes itself (REPL inner tool calls, API errors):
+# no API call behind them, all-zero usage.
+SYNTHETIC_MODEL = "<synthetic>"
+
 TTL_RATIO = 0.8
 TTL_MIN_PREV = 5000
 DATA_LOAD_MIN = 10000
@@ -146,6 +150,8 @@ def turns(path) -> Iterator[ClassifiedTurn]:
 
                 if obj.get("type") == "assistant":
                     msg = obj.get("message") or {}
+                    if msg.get("model") == SYNTHETIC_MODEL:
+                        continue  # not a Turn
                     mid = msg.get("id")
                     usage = msg.get("usage") or {}
                     cc = usage.get("cache_creation_input_tokens", 0) or 0

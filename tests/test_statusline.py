@@ -22,6 +22,23 @@ class TestCtx(unittest.TestCase):
     def test_total_missing_fields(self):
         self.assertEqual(statusline.ctx_used({"input_tokens": None}), 0)
 
+    def test_gauge_counts_full_window_not_autocompact(self):
+        out = statusline.ctx_gauge(276407, 1_000_000, 69)
+        self.assertIn(" 28%", out)
+        self.assertIn("(compact 69%)", out)
+
+    def test_gauge_no_compact_hint_when_windows_agree(self):
+        self.assertNotIn("compact", statusline.ctx_gauge(80000, 200000, 41))
+        self.assertNotIn("compact", statusline.ctx_gauge(80000, 200000, None))
+
+    def test_main_segments_use_full_window(self):
+        ctx = statusline.main_segments({"context_window": {
+            "context_window_size": 1_000_000, "used_percentage": 69,
+            "current_usage": {"input_tokens": 2, "cache_creation_input_tokens": 678,
+                              "cache_read_input_tokens": 275727}}}).ctx
+        self.assertIn(" 28%", ctx)
+        self.assertIn("276,407", ctx)
+
 
 class TestEffort(unittest.TestCase):
     def test_transcript_wins(self):

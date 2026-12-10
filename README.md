@@ -72,7 +72,7 @@ Line 1 — location:
 
 Line 2 — usage:
 - Model name + effort (`low`…`max`, from the transcript, else stdin `effort.level`; omitted when unknown)
-- `ctx:` context usage bar + percentage + token count (`used / window size`; `used` only for 1M+ windows). `used` = input + cache read + cache creation
+- `ctx:` context usage bar + percentage + token count (`used / window size`; `used` only for 1M+ windows). `used` = input + cache read + cache creation. `(compact N%)` = progress toward auto-compaction, shown when its window is smaller than the model's
 - Session duration
 - `cc:` cache_creation tokens of the last turn (omitted on cold start)
 - `5h:` 5-hour rate limit with time until reset (`↻`)

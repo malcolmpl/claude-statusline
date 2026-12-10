@@ -4,7 +4,7 @@ Claude Code statusline plugin: a Python script Claude Code invokes each turn to 
 
 ## Glossary
 
-- **Turn** — a single assistant API call, identified by `message.id`. Cache usage (`cache_creation_input_tokens`, `cache_read_input_tokens`) is reported per Turn. One user prompt may produce many Turns (tool-use cycles).
+- **Turn** — a single assistant API call, identified by `message.id`. Assistant records with model `<synthetic>` (REPL inner tool calls, API errors) have no API call behind them and are not Turns. Cache usage (`cache_creation_input_tokens`, `cache_read_input_tokens`) is reported per Turn. One user prompt may produce many Turns (tool-use cycles).
 - **Transcript record** — a single JSONL line with `type:"assistant"`. Claude Code splits one Turn across multiple records — one per content block (thinking, tool_use, text) — all sharing the same `message.id` and repeating the same `usage`. Heuristics walk Turns, not records: a single Turn must be counted once regardless of record count.
 - **Real prompt** — a `type:"user"` message whose `content` is a plain string and does NOT start with `<local-command-caveat>`, `<command-name>`, or `<system-reminder>`. Tool results (`content:list` with `tool_result`) and harness chatter are NOT real prompts.
 - **Session window** — the stretch of transcript between two cache-resetting events. A new window starts at file beginning and after any `<command-name>/clear` or `<command-name>/compact`.
@@ -31,3 +31,4 @@ Claude Code statusline plugin: a Python script Claude Code invokes each turn to 
 - [ADR-0008](./docs/adr/0008-mod-sensor-for-viewed-agent.md) — A mod senses the Viewed agent; the Python statusline still renders
 - [ADR-0009](./docs/adr/0009-cache-miss-cause-from-stdin.md) — Main-session cache misses use Claude Code's reported cause
 - [ADR-0010](./docs/adr/0010-reaper-for-suspended-leftovers.md) — A later run reaps statusline processes left suspended by a killed launcher
+- [ADR-0011](./docs/adr/0011-ctx-gauge-full-window.md) — Context Gauge counts against the full window, not stdin `used_percentage`
